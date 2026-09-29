@@ -2,6 +2,12 @@
 
 Персональная сборка [Ghostgram](https://github.com/ichmagmaus111/ghostgram), уже включающего модули Swiftgram. Этот репозиторий содержит **сборочный workflow**, исходники автоматически клонируются по зафиксированному коммиту.
 
+## Тестовая сборка без собственного Telegram API
+
+**Сейчас активирован тестовый режим.** Если `TG_API_ID` и `TG_API_HASH` не заданы, workflow использует открытые тестовые значения из Telegram-iOS (`api_id=8` и соответствующий public sample `api_hash`). Получать собственный API на my.telegram.org **пока не нужно**. Существующие персональные значения (если оба заданы) имеют приоритет. Не устанавливай только одно значение: сборка специально остановится. Тестовый API ограничен Telegram и не годится для постоянной версии клиента (возможен `API_ID_PUBLISHED_FLOOD`). Официально: https://core.telegram.org/api/obtaining_api_id.
+
+Для запуска с iPhone открой [актуальную инструкцию](IPHONE_SETUP.md): нужны только **3 Secrets** (`P12_BASE64`, `P12_PASSWORD`, `MAIN_PROFILE_BASE64`) и перевод репозитория в Private.
+
 ## 📱 Вся настройка с iPhone (без компьютера)
 
 **[Открыть пошаговую инструкцию для iPhone](IPHONE_SETUP.md).** Нужны только Safari, приложения «Файлы» и «Команды». Они позволяют переводить бинарные P12/профиль в Base64 локально, после чего 4 секрета и Telegram API ID вводятся через веб-интерфейс GitHub. Собирает IPA удалённый GitHub Actions на macOS, Mac тебе не нужен.
@@ -33,7 +39,9 @@ powershell -ExecutionPolicy Bypass -File ".\setup-windows.ps1" -P12Path ".\certi
 
 ---
 
-## Secrets и Variables
+## Secrets и Variables (для собственного API, необязательно в тестовом режиме)
+
+Для тестовой сборки добавь только три секретных значения сертификата и профиля. Следующие TG-поля нужны **только при переходе на собственный API**.
 
 Settings → Secrets and variables → Actions → New repository secret:
 

@@ -8,19 +8,11 @@
 
 Открой [настройки репозитория](https://github.com/NeyJealous/ggram/settings) → внизу страницы **Danger Zone → Change repository visibility → Make private**. Пройди подтверждения. Инструкция GitHub: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility.
 
-## Шаг 2. Получить Telegram API
+## Шаг 2. Telegram API — не нужен для первой тестовой сборки
 
-Открой https://my.telegram.org/apps в Safari, войди через номер Telegram (код приходит в Telegram), затем **API development tools**. Заполни форму, например:
+Workflow уже настроен: если ты не заполнил оба поля `TG_API_ID` и `TG_API_HASH`, используется официальный тестовый API Telegram-iOS — `api_id=8` и публичный sample hash. **Ничего не регистрируй на my.telegram.org прямо сейчас**. Telegram ограничивает этот API; тестовый режим не предназначен для постоянного использования. Документация: https://core.telegram.org/api/obtaining_api_id.
 
-| Поле | Значение |
-|---|---|
-| App title | Ghostgram Personal |
-| Short name | ghostgrampersonal |
-| Platform | iOS |
-| URL | https://github.com/NeyJealous/ggram |
-| Description | Personal iOS Telegram client |
-
-Сохрани числовой `api_id` и 32-символьный `api_hash`. Если API уже зарегистрирован на номер, возьми существующие данные. Официальная инструкция: https://core.telegram.org/api/obtaining_api_id.
+Позднее, когда регистрация заработает, можно будет добавить свой `TG_API_ID` как Actions Variable и `TG_API_HASH` как Actions Secret. Они должны быть заданы одновременно.
 
 ## Шаг 3. Подготовить сертификаты в «Файлах»
 
@@ -34,7 +26,7 @@ GitHub Secrets принимают текст. Чтобы безопасно пр
 
 Запусти команду и выбери сначала `.p12`. Текст попадёт в буфер обмена. Никуда публично его не вставляй.
 
-## Шаг 4. Добавить четыре GitHub Actions Secrets
+## Шаг 4. Добавить три GitHub Actions Secrets
 
 Открой [Secrets → Actions](https://github.com/NeyJealous/ggram/settings/secrets/actions) → **New repository secret**. Введи точное имя и значение.
 
@@ -43,17 +35,10 @@ GitHub Secrets принимают текст. Чтобы безопасно пр
 | `P12_BASE64` | Результат команды Base64 для файла `.p12` |
 | `P12_PASSWORD` | Пароль твоего P12 |
 | `MAIN_PROFILE_BASE64` | Результат той же команды Base64, но выбери `.mobileprovision` |
-| `TG_API_HASH` | Твой Telegram API Hash из шага 2 |
 
 Для каждого секрета нажми **Add secret**. Важно: при создании второго Base64 повторно запусти «Файл в Base64» с профилем; не вставляй ту же строку второй раз.
 
-Открой [Variables → Actions](https://github.com/NeyJealous/ggram/settings/variables/actions) → **New repository variable**:
-
-| Имя переменной | Значение |
-|---|---|
-| `TG_API_ID` | Цифры Telegram API ID |
-
-**Проверь названия всех 5 значений**. GitHub скрывает содержимое сохранённых секретов, это нормально.
+**Переменные TG_API_ID и TG_API_HASH сейчас не нужны.** Проверь названия всех трёх Secrets. GitHub скрывает содержимое сохранённых секретов, это нормально.
 
 ## Шаг 5. Запустить сборку и скачать IPA
 

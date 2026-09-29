@@ -1,0 +1,16 @@
+# Never commit Apple signing assets or Telegram credentials
+*.p12
+*.p8
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.key
+*.pem
+*.ipa
+*personal-configuration.json
+.env
+.env.*
+!*.example
+build/
+bazel-*/
+.DS_Store

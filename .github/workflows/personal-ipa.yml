@@ -93,11 +93,23 @@ jobs:
           certs=obj.get("DeveloperCertificates") or []
           if not certs: sys.exit("No authorized certificates")
           (s/"authorized-sha1.txt").write_text("\n".join(hashlib.sha1(c).hexdigest().upper() for c in certs))
-          try: api_id=int(required("TG_API_ID"))
-          except ValueError: sys.exit("Invalid Telegram API ID")
-          if api_id<=0: sys.exit("Invalid Telegram API ID")
-          api_hash=required("TG_API_HASH")
-          if not re.fullmatch(r"[a-fA-F0-9]{32}",api_hash): sys.exit("Invalid Telegram API hash")
+          # The official Telegram-iOS example credentials are for TESTS ONLY.
+          # Override by setting BOTH TG_API_ID and TG_API_HASH in Actions later.
+          configured_id=os.environ.get("TG_API_ID","").strip()
+          configured_hash=os.environ.get("TG_API_HASH","").strip()
+          if bool(configured_id) != bool(configured_hash):
+              sys.exit("Set both TG_API_ID and TG_API_HASH, or leave both unset for sample mode")
+          if not configured_id:
+              api_id=8
+              api_hash="7245de8e747a0d6fbe11f7cc14fcc0bb"
+              print("Telegram API: official public sample credentials (TEST MODE)")
+          else:
+              try: api_id=int(configured_id)
+              except ValueError: sys.exit("Invalid Telegram API ID")
+              if api_id<=0: sys.exit("Invalid Telegram API ID")
+              api_hash=configured_hash
+              if not re.fullmatch(r"[a-fA-F0-9]{32}",api_hash): sys.exit("Invalid Telegram API hash")
+              print("Telegram API: personal credentials")
           cfg={"bundle_id":bundle,"api_id":str(api_id),"api_hash":api_hash,"team_id":team,
                "app_center_id":"0","is_internal_build":"false","is_appstore_build":"false",
                "appstore_id":"0","app_specific_url_scheme":"tgghost",

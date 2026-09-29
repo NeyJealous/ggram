@@ -8,6 +8,25 @@
 
 Не добавляй сертификаты, профили, ключи и пароли в коммиты.
 
+## Самостоятельная настройка одной командой (Windows)
+
+Официальная утилита GitHub CLI: https://cli.github.com/. После установки выполни `gh auth login`. Получи свои Telegram `api_id` и `api_hash` на https://my.telegram.org/apps (инструкция ниже). Затем скачай [setup-windows.ps1](setup-windows.ps1) в папку с сертификатами и выполни в PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File ".\setup-windows.ps1" -P12Path ".\certificate.p12" -ProfilePath ".\profile.mobileprovision" -RunWorkflow
+```
+
+Скрипт сначала переключает `NeyJealous/ggram` в **Private** и проверяет результат. Только после этого он локально читает сертификат/профиль, безопасно отправляет их в GitHub Actions Secrets, запрашивает Telegram API ID/Hash и пароль P12 и запускает workflow (если передан `-RunWorkflow`). Не запускай скрипт из незнакомого источника и проверь его содержимое перед выполнением.
+
+### Где получить Telegram API
+
+1. В обычном Telegram войди в аккаунт, затем открой https://my.telegram.org.
+2. Получи код подтверждения в Telegram и авторизуйся.
+3. Выбери **API development tools**. Если приложение ещё не создавалось, укажи произвольные название и короткое имя, выбери платформу iOS и заполни обязательные поля.
+4. Сохрани свои `api_id` (цифры) и `api_hash` (32 символа). Сервис обычно допускает только один API ID на один номер телефона. Не отправляй `api_hash` в чат или публичный код.
+
+---
+
 ## Secrets и Variables
 
 Settings → Secrets and variables → Actions → New repository secret:

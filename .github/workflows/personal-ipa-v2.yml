@@ -2,13 +2,16 @@ name: Build personal Ghostgram IPA v2
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: write
 
 concurrency:
   group: ghostgram-personal-v2
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:

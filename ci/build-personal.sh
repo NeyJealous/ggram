@@ -17,6 +17,8 @@ CONFIG_PATH="$SOURCE_DIR/build-system/personal-configuration.json"
 echo "::group::Environment"
 sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
 xcodebuild -version
+echo "Ensuring Xcode Metal Toolchain is installed..."
+sudo xcodebuild -downloadComponent MetalToolchain
 sw_vers
 df -h /
 echo "::endgroup::"

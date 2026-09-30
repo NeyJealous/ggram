@@ -1,0 +1,54 @@
+name: Build personal Ghostgram IPA v2
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ghostgram-personal-v2
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 360
+    env:
+      P12_BASE64: ${{ secrets.P12_BASE64 }}
+      P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+      MAIN_PROFILE_BASE64: ${{ secrets.MAIN_PROFILE_BASE64 }}
+
+    steps:
+      - name: Checkout build controller
+        uses: actions/checkout@v4
+
+      - name: Build and verify signed IPA
+        shell: bash
+        run: bash ci/build-personal.sh
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ghostgram-Personal
+          path: |
+            ${{ runner.temp }}/personal-output/Ghostgram-Lite-*.ipa
+            ${{ runner.temp }}/personal-output/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "ghostgram-lite-${GITHUB_RUN_NUMBER}" \
+            "${RUNNER_TEMP}"/personal-output/Ghostgram-Lite-*.ipa \
+            "${RUNNER_TEMP}"/personal-output/SHA256SUMS.txt \
+            --target "${GITHUB_SHA}" \
+            --title "Ghostgram Personal Lite #${GITHUB_RUN_NUMBER}" \
+            --notes "Personal Ad Hoc test build using the pinned Ghostgram source and Telegram public sample API credentials." \
+            --latest

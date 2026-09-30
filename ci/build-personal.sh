@@ -17,8 +17,37 @@ CONFIG_PATH="$SOURCE_DIR/build-system/personal-configuration.json"
 echo "::group::Environment"
 sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
 xcodebuild -version
-echo "Ensuring Xcode Metal Toolchain is installed..."
-sudo xcodebuild -downloadComponent MetalToolchain
+echo "Ensuring Xcode Metal Toolchain is installed and discoverable..."
+sudo xcodebuild -runFirstLaunch >/dev/null 2>&1 || true
+sudo xcodebuild -downloadComponent metalToolchain
+sudo xcrun --kill-cache >/dev/null 2>&1 || true
+
+metal_ready=0
+for attempt in {1..12}; do
+  if xcrun --sdk iphoneos metal -v >/dev/null 2>&1; then
+    metal_ready=1
+    break
+  fi
+  echo "Waiting for Metal Toolchain registration (attempt $attempt/12)..."
+  sleep 5
+  sudo xcrun --kill-cache >/dev/null 2>&1 || true
+done
+
+if [[ "$metal_ready" != "1" ]]; then
+  echo "Metal is still unavailable; forcing export/import registration..."
+  METAL_EXPORT="$RUNNER_TEMP/metal-export"
+  mkdir -p "$METAL_EXPORT"
+  xcodebuild -downloadComponent metalToolchain -exportPath "$METAL_EXPORT"
+  COMPONENT_PATH="$(find "$METAL_EXPORT" -maxdepth 2 \( -name '*.dmg' -o -name '*.exportedBundle' \) -print -quit)"
+  if [[ -z "$COMPONENT_PATH" ]]; then
+    echo "::error::Metal Toolchain export completed but no importable component was found"
+    exit 1
+  fi
+  sudo xcodebuild -importComponent metalToolchain "$COMPONENT_PATH"
+  sudo xcrun --kill-cache >/dev/null 2>&1 || true
+fi
+
+xcrun --sdk iphoneos metal -v
 sw_vers
 df -h /
 echo "::endgroup::"

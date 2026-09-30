@@ -42,7 +42,7 @@ GitHub Secrets принимают текст. Чтобы безопасно пр
 
 ## Шаг 5. Запустить сборку и скачать IPA
 
-Открой [Build personal Ghostgram IPA](https://github.com/NeyJealous/ggram/actions/workflows/personal-ipa.yml) → **Run workflow** → ветка `main` → **Run workflow**.
+Открой [Build personal Ghostgram IPA](https://github.com/NeyJealous/ggram/actions/workflows/personal-ipa-v2.yml) → **Run workflow** → ветка `main` → **Run workflow**.
 
 Если кнопку не видно, открой страницу в режиме настольного сайта. Когда сборка завершится успешно, файл `Ghostgram-Lite-<номер>.ipa` появится в [Releases](https://github.com/NeyJealous/ggram/releases). Внутри workflow настроена обязательная проверка, что репозиторий Private, сверка сертификата и provisioning profile и проверка подписи готовой IPA.
 

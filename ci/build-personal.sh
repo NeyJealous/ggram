@@ -175,11 +175,26 @@ PY
 echo "::endgroup::"
 
 echo "::group::Import signing identity"
+# Validate the original PKCS#12 with OpenSSL first. Some third-party .p12 files
+# use modern PBES2/AES protection that Apple's Security.framework misleadingly
+# reports as a wrong password. Re-wrap the same identity into a temporary
+# legacy-compatible PKCS#12 only inside the ephemeral GitHub runner.
+openssl pkcs12 -in "$SIGN_DIR/certs/personal.p12" -passin env:P12_PASSWORD -noout >/dev/null
+LEGACY_KEY="$SIGN_DIR/certs/personal-key.pem"
+LEGACY_CERT="$SIGN_DIR/certs/personal-cert.pem"
+LEGACY_P12="$SIGN_DIR/certs/personal-apple-compatible.p12"
+LEGACY_PASS="$(openssl rand -hex 24)"
+openssl pkcs12 -in "$SIGN_DIR/certs/personal.p12" -passin env:P12_PASSWORD -nocerts -nodes -out "$LEGACY_KEY" >/dev/null 2>&1
+openssl pkcs12 -in "$SIGN_DIR/certs/personal.p12" -passin env:P12_PASSWORD -clcerts -nokeys -out "$LEGACY_CERT" >/dev/null 2>&1
+openssl pkcs12 -export -legacy -inkey "$LEGACY_KEY" -in "$LEGACY_CERT" -out "$LEGACY_P12" -passout pass:"$LEGACY_PASS" >/dev/null 2>&1
+chmod 600 "$LEGACY_KEY" "$LEGACY_CERT" "$LEGACY_P12"
+
 KEYCHAIN_PASS="$(openssl rand -hex 24)"
 security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
 security set-keychain-settings -lut 21600 "$KEYCHAIN"
 security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
-security import "$SIGN_DIR/certs/personal.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+security import "$LEGACY_P12" -k "$KEYCHAIN" -P "$LEGACY_PASS" -T /usr/bin/codesign -T /usr/bin/security
+rm -f "$LEGACY_KEY" "$LEGACY_CERT" "$LEGACY_P12"
 if [[ -f "$SOURCE_DIR/build-system/AppleWWDRCAG3.cer" ]]; then
   security import "$SOURCE_DIR/build-system/AppleWWDRCAG3.cer" -k "$KEYCHAIN" -T /usr/bin/codesign >/dev/null 2>&1 || true
 fi

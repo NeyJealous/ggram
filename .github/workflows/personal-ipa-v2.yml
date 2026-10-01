@@ -65,7 +65,6 @@ jobs:
               --latest
           else
             gh release create "$TAG" "${IPA[0]}" "$SHA" \
-              --target "${GITHUB_SHA}" \
               --title "Ghostgram Personal Lite #${GITHUB_RUN_NUMBER}" \
               --notes "Personal Ad Hoc test build using the pinned Ghostgram source and Telegram public sample API credentials." \
               --latest

@@ -2,6 +2,9 @@ name: Build personal Ghostgram IPA v2
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: write

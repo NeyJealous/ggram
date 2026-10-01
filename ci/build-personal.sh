@@ -197,6 +197,48 @@ replace_once("submodules/LegacyComponents/BUILD",
     '    copts = [\n        "-Werror",\n    ],',
     '    copts = [\n        "-Werror",\n        "-Wno-error=enum-float-conversion",\n    ],')
 
+# Comprehensive Xcode 26.6 compatibility sweep:
+# disable target-level warning escalation in Bazel BUILD files so new compiler
+# diagnostics do not stop this pinned legacy codebase. Real compiler errors
+# remain fatal.
+werror_count = 0
+swift_werror_count = 0
+for build_file in root.rglob("BUILD"):
+    lines = build_file.read_text().splitlines(True)
+    changed = False
+    new_lines = []
+    for line in lines:
+        stripped = line.strip()
+        indent = line[:len(line) - len(line.lstrip())]
+        newline = "\n" if line.endswith("\n") else ""
+        if stripped == '"-Werror",':
+            new_lines.append(indent + '"-Wno-error",' + newline)
+            werror_count += 1
+            changed = True
+        elif stripped == '"-warnings-as-errors",':
+            new_lines.append(indent + '# "-warnings-as-errors",  # disabled for Xcode 26.6 compatibility' + newline)
+            swift_werror_count += 1
+            changed = True
+        else:
+            new_lines.append(line)
+    if changed:
+        build_file.write_text("".join(new_lines))
+
+if werror_count == 0:
+    raise SystemExit("Compatibility audit expected at least one active -Werror in BUILD files")
+if swift_werror_count == 0:
+    raise SystemExit("Compatibility audit expected at least one active -warnings-as-errors in BUILD files")
+
+remaining = []
+for build_file in root.rglob("BUILD"):
+    for n, line in enumerate(build_file.read_text().splitlines(), 1):
+        s = line.strip()
+        if s == '"-Werror",' or s == '"-warnings-as-errors",':
+            remaining.append(f"{build_file.relative_to(root)}:{n}:{s}")
+if remaining:
+    raise SystemExit("Active warning-as-error flags remain:\n" + "\n".join(remaining[:50]))
+
+print(f"Compatibility sweep: disabled {werror_count} C/ObjC/C++ warning-as-error flags and {swift_werror_count} Swift warning-as-error flags")
 print("Lite source patches complete")
 PY
 echo "::endgroup::"

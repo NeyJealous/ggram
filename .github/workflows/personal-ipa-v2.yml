@@ -21,7 +21,7 @@ jobs:
 
     steps:
       - name: Checkout build controller
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Build and verify signed IPA
         shell: bash
@@ -30,22 +30,43 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Ghostgram-Personal
+          name: Ghostgram-Personal-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/personal-output/Ghostgram-Lite-*.ipa
             ${{ runner.temp }}/personal-output/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ghostgram-Build-Diagnostics-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/personal-output/build-error-summary.txt
+            ${{ runner.temp }}/personal-output/build.log
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Publish release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "ghostgram-lite-${GITHUB_RUN_NUMBER}" \
-            "${RUNNER_TEMP}"/personal-output/Ghostgram-Lite-*.ipa \
-            "${RUNNER_TEMP}"/personal-output/SHA256SUMS.txt \
-            --target "${GITHUB_SHA}" \
-            --title "Ghostgram Personal Lite #${GITHUB_RUN_NUMBER}" \
-            --notes "Personal Ad Hoc test build using the pinned Ghostgram source and Telegram public sample API credentials." \
-            --latest
+          set -euo pipefail
+          TAG="ghostgram-lite-${GITHUB_RUN_NUMBER}"
+          IPA=( "${RUNNER_TEMP}"/personal-output/Ghostgram-Lite-*.ipa )
+          SHA="${RUNNER_TEMP}/personal-output/SHA256SUMS.txt"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${IPA[0]}" "$SHA" --clobber
+            gh release edit "$TAG" \
+              --title "Ghostgram Personal Lite #${GITHUB_RUN_NUMBER}" \
+              --notes "Personal Ad Hoc test build using the pinned Ghostgram source and Telegram public sample API credentials." \
+              --latest
+          else
+            gh release create "$TAG" "${IPA[0]}" "$SHA" \
+              --target "${GITHUB_SHA}" \
+              --title "Ghostgram Personal Lite #${GITHUB_RUN_NUMBER}" \
+              --notes "Personal Ad Hoc test build using the pinned Ghostgram source and Telegram public sample API credentials." \
+              --latest
+          fi

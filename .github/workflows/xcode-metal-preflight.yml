@@ -1,0 +1,26 @@
+name: Xcode Metal compatibility preflight
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  probe:
+    runs-on: macos-26-intel
+    timeout-minutes: 10
+    steps:
+      - name: Probe Xcode 26.6 then pinned Xcode 26.2
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+          xcodebuild -version
+          xcrun --sdk iphoneos --find metal
+          xcrun --sdk iphoneos metal -v
+
+          sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
+          xcodebuild -version
+          xcrun --kill-cache || true
+          xcrun --sdk iphoneos --find metal
+          xcrun --sdk iphoneos metal -v

@@ -210,76 +210,41 @@ replace_once("submodules/LegacyComponents/BUILD",
     '    copts = [\n        "-Werror",\n    ],',
     '    copts = [\n        "-Werror",\n        "-Wno-error=enum-float-conversion",\n        "-Wno-error=enum-enum-conversion",\n    ],')
 
-# Comprehensive Xcode 26.6 compatibility sweep:
-# disable target-level warning escalation in Bazel BUILD files so new compiler
-# diagnostics do not stop this pinned legacy codebase. Real compiler errors
+# Comprehensive Xcode 26.6 compatibility sweep.
+# The pinned source targets Xcode 26.2, while GitHub's hosted Xcode 26.2 has a
+# broken/unavailable Metal toolchain. Xcode 26.6 introduces extra diagnostics,
+# so disable *warning promotion* in source Starlark files. Real compiler errors
 # remain fatal.
+starlark_files = set(root.rglob("BUILD")) | set(root.rglob("BUILD.bazel")) | set(root.rglob("*.bzl"))
 werror_count = 0
 swift_werror_count = 0
-for build_file in root.rglob("BUILD"):
-    lines = build_file.read_text().splitlines(True)
+for candidate in sorted(starlark_files):
+    try:
+        lines = candidate.read_text().splitlines(keepends=True)
+    except UnicodeDecodeError:
+        continue
     changed = False
-    new_lines = []
+    out_lines = []
     for line in lines:
         stripped = line.strip()
         indent = line[:len(line) - len(line.lstrip())]
         newline = "\n" if line.endswith("\n") else ""
-        if stripped == '"-Werror",':
-            new_lines.append(indent + '"-Wno-error",' + newline)
+        if stripped in {'"-Werror",', "'-Werror',"}:
+            quote = stripped[0]
+            out_lines.append(f"{indent}{quote}-Wno-error{quote}," + newline)
             werror_count += 1
             changed = True
-        elif stripped == '"-warnings-as-errors",':
-            new_lines.append(indent + '# "-warnings-as-errors",  # disabled for Xcode 26.6 compatibility' + newline)
+        elif stripped in {'"-warnings-as-errors",', "'-warnings-as-errors',"}:
+            out_lines.append(f"{indent}# {stripped}  # Ghostgram Personal: Xcode 26.6 compatibility" + newline)
             swift_werror_count += 1
-            changed = True
-        else:
-            new_lines.append(line)
-    if changed:
-        build_file.write_text("".join(new_lines))
-
-if werror_count == 0:
-    raise SystemExit("Compatibility audit expected at least one active -Werror in BUILD files")
-if swift_werror_count == 0:
-    raise SystemExit("Compatibility audit expected at least one active -warnings-as-errors in BUILD files")
-
-remaining = []
-for build_file in root.rglob("BUILD"):
-    for n, line in enumerate(build_file.read_text().splitlines(), 1):
-        s = line.strip()
-        if s == '"-Werror",' or s == '"-warnings-as-errors",':
-            remaining.append(f"{build_file.relative_to(root)}:{n}:{s}")
-if remaining:
-    raise SystemExit("Active warning-as-error flags remain:\n" + "\n".join(remaining[:50]))
-
-print(f"Compatibility sweep: disabled {werror_count} C/ObjC/C++ warning-as-error flags and {swift_werror_count} Swift warning-as-error flags")
-# The pinned source was authored for Xcode 26.2. We build on Xcode 26.6 because
-# the hosted Xcode 26.2 image cannot reliably mount its Metal Toolchain.
-# Do not let newly introduced compiler warnings in legacy/third-party targets
-# become build blockers. Real compiler errors still fail normally.
-warning_flags_removed = 0
-for candidate in list(root.rglob("BUILD")) + list(root.rglob("BUILD.bazel")) + list(root.rglob("*.bzl")):
-    try:
-        source_text = candidate.read_text()
-    except UnicodeDecodeError:
-        continue
-    out_lines = []
-    changed = False
-    for line in source_text.splitlines(keepends=True):
-        stripped = line.strip()
-        if stripped in {'"-Werror",', "'-Werror',", '"-warnings-as-errors",', "'-warnings-as-errors',"}:
-            indent = line[:len(line) - len(line.lstrip())]
-            flag = stripped.rstrip(",")
-            out_lines.append(f"{indent}# {flag},  # Ghostgram Personal: Xcode 26.6 compatibility\n")
-            warning_flags_removed += 1
             changed = True
         else:
             out_lines.append(line)
     if changed:
         candidate.write_text("".join(out_lines))
 
-# Verify no active warning-promotion flags remain in source Starlark files.
 remaining = []
-for candidate in list(root.rglob("BUILD")) + list(root.rglob("BUILD.bazel")) + list(root.rglob("*.bzl")):
+for candidate in sorted(starlark_files):
     try:
         for lineno, line in enumerate(candidate.read_text().splitlines(), 1):
             stripped = line.strip()
@@ -288,21 +253,24 @@ for candidate in list(root.rglob("BUILD")) + list(root.rglob("BUILD.bazel")) + l
     except UnicodeDecodeError:
         pass
 if remaining:
-    raise SystemExit("Active warnings-as-errors flags remain:\n" + "\n".join(remaining[:50]))
+    raise SystemExit("Active warning-as-error flags remain:\n" + "\n".join(remaining[:100]))
 
-# Hard-error compatibility checks that warnings normalization cannot fix.
+# Hard-error compatibility checks that warning normalization cannot fix.
 candidate_text = (root / "third-party/webrtc/webrtc/api/candidate.h").read_text()
 if 'void set_type(absl::string_view type ABSL_ATTRIBUTE_LIFETIME_BOUND)' in candidate_text:
     raise SystemExit("WebRTC lifetimebound compatibility patch was not applied")
+
 telegram_build = (root / "Telegram/BUILD").read_text()
 if 'name = "disableExtensions",\n    build_setting_default = True,' not in telegram_build:
     raise SystemExit("Extensions are not disabled")
-if '<key>com.apple.security.application-groups</key>' in re.search(
-    r'app_groups_fragment = """[\\s\\S]*?"""', telegram_build
-).group(0):
+try:
+    app_group_body = telegram_build.split('app_groups_fragment = """', 1)[1].split('"""', 1)[0]
+except IndexError:
+    raise SystemExit("Could not inspect main app App Group entitlement fragment")
+if '<key>com.apple.security.application-groups</key>' in app_group_body:
     raise SystemExit("Main app entitlement still requests an unsupported App Group")
 
-print(f"Compatibility audit: disabled {warning_flags_removed} active warnings-as-errors flags")
+print(f"Compatibility sweep: neutralized {werror_count} C/ObjC/C++ and {swift_werror_count} Swift warning-as-error flags")
 print("Static build preflight: OK")
 print("Lite source patches complete")
 PY

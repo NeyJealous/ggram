@@ -14,7 +14,16 @@ OUT_DIR="$RUNNER_TEMP/personal-output"
 KEYCHAIN="$RUNNER_TEMP/personal-ghostgram.keychain-db"
 CONFIG_PATH="$SOURCE_DIR/build-system/personal-configuration.json"
 
+cleanup() {
+  security delete-keychain "$KEYCHAIN" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
 echo "::group::Environment"
+for tool in git python3 openssl security xcodebuild xcrun codesign shasum zip gh; do
+  command -v "$tool" >/dev/null 2>&1 || { echo "::error::Required tool is missing: $tool"; exit 1; }
+done
+[[ -d /Applications/Xcode_26.6.app/Contents/Developer ]] || { echo "::error::Xcode 26.6 is not installed on this runner"; exit 1; }
 sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
 xcodebuild -version
 echo "Checking Metal compiler from preinstalled latest-stable Xcode..."
@@ -79,6 +88,10 @@ if not expiry or expiry.replace(tzinfo=datetime.timezone.utc) <= now:
     raise SystemExit("Provisioning profile is expired")
 if not profile.get("ProvisionedDevices"):
     raise SystemExit("Provisioning profile has no registered devices")
+if ent.get("get-task-allow") is not False:
+    raise SystemExit("Provisioning profile is not a distribution/Ad Hoc profile (get-task-allow must be false)")
+if ent.get("aps-environment") != "production":
+    raise SystemExit("Provisioning profile must provide production APS entitlement for this build")
 certs = profile.get("DeveloperCertificates") or []
 if not certs:
     raise SystemExit("Provisioning profile contains no authorized certificates")
@@ -301,6 +314,10 @@ echo "::group::Import signing identity"
 # reports as a wrong password. Re-wrap the same identity into a temporary
 # legacy-compatible PKCS#12 only inside the ephemeral GitHub runner.
 openssl pkcs12 -in "$SIGN_DIR/certs/personal.p12" -passin env:P12_PASSWORD -noout >/dev/null
+CERT_CHECK="$SIGN_DIR/certs/personal-cert-check.pem"
+openssl pkcs12 -in "$SIGN_DIR/certs/personal.p12" -passin env:P12_PASSWORD -clcerts -nokeys -out "$CERT_CHECK" >/dev/null 2>&1
+openssl x509 -in "$CERT_CHECK" -checkend 0 -noout >/dev/null || { echo "::error::Signing certificate is expired"; exit 1; }
+rm -f "$CERT_CHECK"
 LEGACY_KEY="$SIGN_DIR/certs/personal-key.pem"
 LEGACY_CERT="$SIGN_DIR/certs/personal-cert.pem"
 LEGACY_P12="$SIGN_DIR/certs/personal-apple-compatible.p12"
@@ -414,5 +431,4 @@ print("Verified:", dest.name)
 PY
 echo "::endgroup::"
 
-security delete-keychain "$KEYCHAIN" >/dev/null 2>&1 || true
 echo "Ghostgram Personal Lite build completed successfully."

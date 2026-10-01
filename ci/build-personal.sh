@@ -195,7 +195,7 @@ replace_once("third-party/webrtc/webrtc/api/candidate.h",
 # FLAnimatedImage code to an error because LegacyComponents uses -Werror.
 replace_once("submodules/LegacyComponents/BUILD",
     '    copts = [\n        "-Werror",\n    ],',
-    '    copts = [\n        "-Werror",\n        "-Wno-error=enum-float-conversion",\n    ],')
+    '    copts = [\n        "-Werror",\n        "-Wno-error=enum-float-conversion",\n        "-Wno-error=enum-enum-conversion",\n    ],')
 
 # Comprehensive Xcode 26.6 compatibility sweep:
 # disable target-level warning escalation in Bazel BUILD files so new compiler
@@ -239,6 +239,58 @@ if remaining:
     raise SystemExit("Active warning-as-error flags remain:\n" + "\n".join(remaining[:50]))
 
 print(f"Compatibility sweep: disabled {werror_count} C/ObjC/C++ warning-as-error flags and {swift_werror_count} Swift warning-as-error flags")
+# The pinned source was authored for Xcode 26.2. We build on Xcode 26.6 because
+# the hosted Xcode 26.2 image cannot reliably mount its Metal Toolchain.
+# Do not let newly introduced compiler warnings in legacy/third-party targets
+# become build blockers. Real compiler errors still fail normally.
+warning_flags_removed = 0
+for candidate in list(root.rglob("BUILD")) + list(root.rglob("BUILD.bazel")) + list(root.rglob("*.bzl")):
+    try:
+        source_text = candidate.read_text()
+    except UnicodeDecodeError:
+        continue
+    out_lines = []
+    changed = False
+    for line in source_text.splitlines(keepends=True):
+        stripped = line.strip()
+        if stripped in {'"-Werror",', "'-Werror',", '"-warnings-as-errors",', "'-warnings-as-errors',"}:
+            indent = line[:len(line) - len(line.lstrip())]
+            flag = stripped.rstrip(",")
+            out_lines.append(f"{indent}# {flag},  # Ghostgram Personal: Xcode 26.6 compatibility\n")
+            warning_flags_removed += 1
+            changed = True
+        else:
+            out_lines.append(line)
+    if changed:
+        candidate.write_text("".join(out_lines))
+
+# Verify no active warning-promotion flags remain in source Starlark files.
+remaining = []
+for candidate in list(root.rglob("BUILD")) + list(root.rglob("BUILD.bazel")) + list(root.rglob("*.bzl")):
+    try:
+        for lineno, line in enumerate(candidate.read_text().splitlines(), 1):
+            stripped = line.strip()
+            if stripped in {'"-Werror",', "'-Werror',", '"-warnings-as-errors",', "'-warnings-as-errors',"}:
+                remaining.append(f"{candidate.relative_to(root)}:{lineno}:{stripped}")
+    except UnicodeDecodeError:
+        pass
+if remaining:
+    raise SystemExit("Active warnings-as-errors flags remain:\n" + "\n".join(remaining[:50]))
+
+# Hard-error compatibility checks that warnings normalization cannot fix.
+candidate_text = (root / "third-party/webrtc/webrtc/api/candidate.h").read_text()
+if 'void set_type(absl::string_view type ABSL_ATTRIBUTE_LIFETIME_BOUND)' in candidate_text:
+    raise SystemExit("WebRTC lifetimebound compatibility patch was not applied")
+telegram_build = (root / "Telegram/BUILD").read_text()
+if 'name = "disableExtensions",\n    build_setting_default = True,' not in telegram_build:
+    raise SystemExit("Extensions are not disabled")
+if '<key>com.apple.security.application-groups</key>' in re.search(
+    r'app_groups_fragment = """[\\s\\S]*?"""', telegram_build
+).group(0):
+    raise SystemExit("Main app entitlement still requests an unsupported App Group")
+
+print(f"Compatibility audit: disabled {warning_flags_removed} active warnings-as-errors flags")
+print("Static build preflight: OK")
 print("Lite source patches complete")
 PY
 echo "::endgroup::"
@@ -284,15 +336,47 @@ echo "::endgroup::"
 
 echo "::group::Build Ghostgram IPA"
 cd "$SOURCE_DIR"
+set +e
 python3 -u build-system/Make/Make.py \
   --overrideXcodeVersion \
   --cacheDir="$RUNNER_TEMP/ghostgram-bazel-cache" \
   build \
+  --continueOnError \
   --configurationPath="$CONFIG_PATH" \
   --codesigningInformationPath="$SIGN_DIR" \
   --buildNumber="$GITHUB_RUN_NUMBER" \
   --configuration=release_arm64 \
-  --outputBuildArtifactsPath="$OUT_DIR"
+  --outputBuildArtifactsPath="$OUT_DIR" 2>&1 | tee "$OUT_DIR/build.log"
+BUILD_STATUS=${PIPESTATUS[0]}
+set -e
+
+if [[ "$BUILD_STATUS" -ne 0 ]]; then
+  python3 - <<'PY'
+import os, pathlib, re
+log = pathlib.Path(os.environ["OUT_DIR"]) / "build.log"
+summary = pathlib.Path(os.environ["OUT_DIR"]) / "build-error-summary.txt"
+lines = log.read_text(errors="replace").splitlines()
+interesting = []
+seen = set()
+patterns = (
+    " error:",
+    "fatal error:",
+    "ERROR:",
+    "Traceback (most recent call last):",
+    "Provisioning profile",
+    "codesign",
+)
+for line in lines:
+    if any(p in line for p in patterns):
+        clean = re.sub(r"^.*?Z ", "", line)
+        if clean not in seen:
+            seen.add(clean)
+            interesting.append(clean)
+summary.write_text("\n".join(interesting[-500:]) + "\n")
+print(f"Build failed; diagnostic summary saved with {len(interesting)} unique error lines")
+PY
+  exit "$BUILD_STATUS"
+fi
 echo "::endgroup::"
 
 echo "::group::Verify IPA"

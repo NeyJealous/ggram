@@ -182,7 +182,7 @@ replace_once("Swiftgram/SGAppGroupIdentifier/Sources/SGAppGroupIdentifier.swift"
 # so keep it as a warning instead of letting the target-wide -Werror abort compilation.
 replace_once("submodules/AsyncDisplayKit/BUILD",
     '        "-std=c++17",\n    ],',
-    '        "-std=c++17",\n        "-Wno-error=thread-safety-analysis",\n    ],')
+    '        "-std=c++17",\n        "-Wno-error=thread-safety-analysis",\n        "-Wno-error=reorder-init-list",\n    ],')
 
 # Clang 21 also rejects [[clang::lifetimebound]] on parameters of void-returning
 # setters in the pinned WebRTC snapshot. Removing it from this setter preserves

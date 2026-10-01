@@ -184,6 +184,13 @@ replace_once("submodules/AsyncDisplayKit/BUILD",
     '        "-std=c++17",\n    ],',
     '        "-std=c++17",\n        "-Wno-error=thread-safety-analysis",\n    ],')
 
+# Clang 21 also rejects [[clang::lifetimebound]] on parameters of void-returning
+# setters in the pinned WebRTC snapshot. Removing it from this setter preserves
+# runtime behavior; it is only a static lifetime-analysis annotation.
+replace_once("third-party/webrtc/webrtc/api/candidate.h",
+    'void set_type(absl::string_view type ABSL_ATTRIBUTE_LIFETIME_BOUND) {',
+    'void set_type(absl::string_view type) {')
+
 print("Lite source patches complete")
 PY
 echo "::endgroup::"

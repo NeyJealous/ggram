@@ -64,6 +64,8 @@ echo "::endgroup::"
 
 echo "::group::Decode and validate signing data"
 mkdir -p "$SIGN_DIR/profiles" "$SIGN_DIR/certs" "$OUT_DIR"
+: > "$OUT_DIR/build.log"
+: > "$OUT_DIR/build-error-summary.txt"
 export SOURCE_DIR SIGN_DIR OUT_DIR
 python3 - <<'PY'
 import base64, datetime, hashlib, json, os, pathlib, plistlib, subprocess, sys
@@ -226,7 +228,10 @@ replace_once("submodules/LegacyComponents/BUILD",
 # We ultimately build with the exact pinned Xcode 26.2, but hosted runner images
 # can still differ in SDK/toolchain packaging. Disable only warning promotion in
 # source Starlark files; real compiler errors remain fatal.
-starlark_files = set(root.rglob("BUILD")) | set(root.rglob("BUILD.bazel")) | set(root.rglob("*.bzl"))
+starlark_files = {
+    p for p in (set(root.rglob("BUILD")) | set(root.rglob("BUILD.bazel")) | set(root.rglob("*.bzl")))
+    if p.is_file()
+}
 werror_count = 0
 swift_werror_count = 0
 for candidate in sorted(starlark_files):

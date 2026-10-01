@@ -191,6 +191,12 @@ replace_once("third-party/webrtc/webrtc/api/candidate.h",
     'void set_type(absl::string_view type ABSL_ATTRIBUTE_LIFETIME_BOUND) {',
     'void set_type(absl::string_view type) {')
 
+# Clang 21 promotes enum-vs-floating-point comparisons in the old
+# FLAnimatedImage code to an error because LegacyComponents uses -Werror.
+replace_once("submodules/LegacyComponents/BUILD",
+    '    copts = [\n        "-Werror",\n    ],',
+    '    copts = [\n        "-Werror",\n        "-Wno-error=enum-float-conversion",\n    ],')
+
 print("Lite source patches complete")
 PY
 echo "::endgroup::"

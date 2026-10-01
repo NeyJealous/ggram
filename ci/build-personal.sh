@@ -24,11 +24,23 @@ for tool in git python3 openssl security xcodebuild xcrun codesign shasum zip gh
   command -v "$tool" >/dev/null 2>&1 || { echo "::error::Required tool is missing: $tool"; exit 1; }
 done
 [[ -d /Applications/Xcode_26.6.app/Contents/Developer ]] || { echo "::error::Xcode 26.6 is not installed on this runner"; exit 1; }
+[[ -d /Applications/Xcode_26.2.app/Contents/Developer ]] || { echo "::error::Pinned Xcode 26.2 is not installed on this runner"; exit 1; }
+
+# GitHub's macOS 26 image can fail to mount the Xcode 26.2 Metal Toolchain when
+# 26.2 is selected first. Prime the downloadable Metal toolchain through 26.6,
+# then switch back to Ghostgram's exact pinned Xcode 26.2.
+echo "Priming Metal Toolchain through Xcode 26.6..."
 sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
 xcodebuild -version
-echo "Checking Metal compiler from preinstalled latest-stable Xcode..."
+xcrun --sdk iphoneos --find metal
+xcrun --sdk iphoneos metal -v
+
+echo "Switching to Ghostgram pinned Xcode 26.2..."
+sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
+xcrun --kill-cache >/dev/null 2>&1 || true
+xcodebuild -version
 if ! xcrun --sdk iphoneos --find metal >/dev/null 2>&1; then
-  echo "::error::Metal compiler is unavailable in the selected Xcode image"
+  echo "::error::Metal compiler is unavailable under pinned Xcode 26.2 after priming"
   exit 1
 fi
 xcrun --sdk iphoneos metal -v
@@ -210,11 +222,10 @@ replace_once("submodules/LegacyComponents/BUILD",
     '    copts = [\n        "-Werror",\n    ],',
     '    copts = [\n        "-Werror",\n        "-Wno-error=enum-float-conversion",\n        "-Wno-error=enum-enum-conversion",\n    ],')
 
-# Comprehensive Xcode 26.6 compatibility sweep.
-# The pinned source targets Xcode 26.2, while GitHub's hosted Xcode 26.2 has a
-# broken/unavailable Metal toolchain. Xcode 26.6 introduces extra diagnostics,
-# so disable *warning promotion* in source Starlark files. Real compiler errors
-# remain fatal.
+# Comprehensive compiler-compatibility sweep.
+# We ultimately build with the exact pinned Xcode 26.2, but hosted runner images
+# can still differ in SDK/toolchain packaging. Disable only warning promotion in
+# source Starlark files; real compiler errors remain fatal.
 starlark_files = set(root.rglob("BUILD")) | set(root.rglob("BUILD.bazel")) | set(root.rglob("*.bzl"))
 werror_count = 0
 swift_werror_count = 0
@@ -323,7 +334,6 @@ echo "::group::Build Ghostgram IPA"
 cd "$SOURCE_DIR"
 set +e
 python3 -u build-system/Make/Make.py \
-  --overrideXcodeVersion \
   --cacheDir="$RUNNER_TEMP/ghostgram-bazel-cache" \
   build \
   --continueOnError \

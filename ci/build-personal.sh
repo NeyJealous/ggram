@@ -177,6 +177,10 @@ pattern = r'app_groups_fragment = """[\s\S]*?"""\.format\(\n    telegram_team_id
 replacement = '''app_groups_fragment = """
     <key>application-identifier</key>
     <string>{telegram_team_id}.{telegram_bundle_id}</string>
+    <key>keychain-access-groups</key>
+    <array>
+        <string>{telegram_team_id}.{telegram_bundle_id}</string>
+    </array>
 """.format(
     telegram_team_id=telegram_team_id,
     telegram_bundle_id=telegram_bundle_id

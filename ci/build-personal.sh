@@ -54,7 +54,7 @@ sudo mkdir -p /Users/Shared
 sudo chown "$(id -u):$(id -g)" /Users/Shared
 git clone --filter=blob:none --no-checkout https://github.com/ichmagmaus111/ghostgram.git "$SOURCE_DIR"
 cd "$SOURCE_DIR"
-git checkout --detach 13a43b9068cbbaf432d4f59b8412d1d81224939b
+git checkout --detach 2a6b08272b7da893f88986846022bafd0727df89
 git config -f .gitmodules submodule.submodules/rlottie/rlottie.url https://github.com/TelegramMessenger/rlottie.git
 git config -f .gitmodules submodule.submodules/TgVoipWebrtc/tgcalls.url https://github.com/TelegramMessenger/tgcalls.git
 git submodule sync --recursive

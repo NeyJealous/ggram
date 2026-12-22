@@ -417,7 +417,7 @@ with zipfile.ZipFile(ipa) as z:
     with tempfile.TemporaryDirectory() as td:
         z.extractall(td)
         app = pathlib.Path(td) / base
-                signed_ent = plistlib.loads(subprocess.check_output(
+        signed_ent = plistlib.loads(subprocess.check_output(
             ["codesign", "-d", "--entitlements", ":-", str(app)],
             stderr=subprocess.DEVNULL
         ))

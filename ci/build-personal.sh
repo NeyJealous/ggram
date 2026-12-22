@@ -233,6 +233,11 @@ replace_once(push_registration,
 '''            if error.errorDescription == "TOKEN_WAS_INVALIDATED" {''',
 '''            NSLog("[GhostgramPush] registerDevice error: %@", error.errorDescription)
             if error.errorDescription == "TOKEN_WAS_INVALIDATED" {''')
+# Log the APNs registration environment
+replace_once(push_registration,
+    '        var flags: Int32 = 0',
+    '''        NSLog("[GhostgramPush] sandbox=%@, tokenType=%d", String(sandbox), mappedType)
+        var flags: Int32 = 0''')
 
 text = logger.read_text()
 pattern = r'            guard let baseAppBundleId = Bundle\.main\.bundleIdentifier else \{[\s\S]*?            let maybeAppGroupUrl = FileManager\.default\.containerURL\(forSecurityApplicationGroupIdentifier: appGroupName\)'

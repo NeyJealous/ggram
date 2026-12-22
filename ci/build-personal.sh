@@ -89,6 +89,18 @@ decode_env("MAIN_PROFILE_BASE64", profile_path)
 
 profile = plistlib.loads(subprocess.check_output(["security", "cms", "-D", "-i", str(profile_path)]))
 ent = profile["Entitlements"]
+app_groups = ent.get("com.apple.security.application-groups", [])
+keychain_groups = ent.get("keychain-access-groups", [])
+
+print("=== Signing capabilities ===")
+print("APNs:", ent.get("aps-environment", "missing"))
+print("App Groups:", app_groups)
+print("Keychain Groups:", keychain_groups)
+print("Communication Notifications:",
+      ent.get("com.apple.developer.usernotifications.communication", False))
+print("Time Sensitive Notifications:",
+      ent.get("com.apple.developer.usernotifications.time-sensitive", False))
+print("============================")
 team = ent.get("com.apple.developer.team-identifier")
 app_id = ent.get("application-identifier")
 if not team or not app_id or not app_id.startswith(team + "."):

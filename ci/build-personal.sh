@@ -417,6 +417,24 @@ with zipfile.ZipFile(ipa) as z:
     with tempfile.TemporaryDirectory() as td:
         z.extractall(td)
         app = pathlib.Path(td) / base
+                signed_ent = plistlib.loads(subprocess.check_output(
+            ["codesign", "-d", "--entitlements", ":-", str(app)],
+            stderr=subprocess.DEVNULL
+        ))
+
+        print("=== Signed application capabilities ===")
+        print("APNs:", signed_ent.get("aps-environment", "missing"))
+        print("Application ID:", signed_ent.get("application-identifier"))
+        print("App Groups:", signed_ent.get(
+            "com.apple.security.application-groups", []))
+        print("Keychain Groups:", signed_ent.get(
+            "keychain-access-groups", []))
+        print("Background modes:", info.get("UIBackgroundModes", []))
+
+        if signed_ent.get("aps-environment") != "production":
+            print("WARNING: Production APNs entitlement missing")
+
+        print("=======================================")
         subprocess.run(["codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app)], check=True)
 dest = out / f"Ghostgram-Lite-{os.environ['GITHUB_RUN_NUMBER']}.ipa"
 ipa.rename(dest)

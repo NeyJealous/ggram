@@ -213,6 +213,11 @@ replace_once(delegate,
         let maybeAppGroupUrl = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first // Ghostgram Personal Lite''')
 
 logger = root / "Swiftgram/SGLogging/Sources/SGLogger.swift"
+# APNs diagnostics without exposing the device token
+replace_once(delegate,
+    r'didRegisterForRemoteNotificationsWithDeviceToken (deviceToken: \(hexString(deviceToken)))',
+    r'didRegisterForRemoteNotificationsWithDeviceToken (token received, bytes: \(deviceToken.count))')
+
 text = logger.read_text()
 pattern = r'            guard let baseAppBundleId = Bundle\.main\.bundleIdentifier else \{[\s\S]*?            let maybeAppGroupUrl = FileManager\.default\.containerURL\(forSecurityApplicationGroupIdentifier: appGroupName\)'
 text, n = re.subn(pattern,

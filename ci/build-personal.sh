@@ -106,6 +106,12 @@ app_id = ent.get("application-identifier")
 if not team or not app_id or not app_id.startswith(team + "."):
     raise SystemExit("Provisioning profile has an invalid Team/App identifier")
 bundle = app_id[len(team) + 1:]
+from fnmatch import fnmatchcase
+
+if not any(fnmatchcase(app_id, group) for group in keychain_groups):
+    raise SystemExit("Profile does not authorize app-specific Keychain group")
+
+print("Keychain entitlement authorized:", app_id)
 if "*" in bundle:
     raise SystemExit("An explicit Bundle ID is required")
 expiry = profile.get("ExpirationDate")

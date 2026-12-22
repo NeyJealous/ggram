@@ -217,6 +217,22 @@ logger = root / "Swiftgram/SGLogging/Sources/SGLogger.swift"
 replace_once(delegate,
     r'didRegisterForRemoteNotificationsWithDeviceToken (deviceToken: \(hexString(deviceToken)))',
     r'didRegisterForRemoteNotificationsWithDeviceToken (token received, bytes: \(deviceToken.count))')
+# Telegram push registration diagnostics
+push_registration = "submodules/TelegramCore/Sources/TelegramEngine/AccountData/RegisterNotificationToken.swift"
+
+replace_once(push_registration,
+'''        |> map { _ -> Bool in
+            return true
+        }''',
+'''        |> map { result -> Bool in
+            NSLog("[GhostgramPush] registerDevice response: %@", String(describing: result))
+            return true
+        }''')
+
+replace_once(push_registration,
+'''            if error.errorDescription == "TOKEN_WAS_INVALIDATED" {''',
+'''            NSLog("[GhostgramPush] registerDevice error: %@", error.errorDescription)
+            if error.errorDescription == "TOKEN_WAS_INVALIDATED" {''')
 
 text = logger.read_text()
 pattern = r'            guard let baseAppBundleId = Bundle\.main\.bundleIdentifier else \{[\s\S]*?            let maybeAppGroupUrl = FileManager\.default\.containerURL\(forSecurityApplicationGroupIdentifier: appGroupName\)'

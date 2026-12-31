@@ -32,6 +32,8 @@ edit(b, """    <key>com.apple.security.application-groups</key>
     </array>
     <key>com.apple.developer.usernotifications.time-sensitive</key>
     <true/>
+    <key>com.apple.developer.team-identifier</key>
+    <string>{telegram_team_id}</string>
     <key>application-identifier</key>""")
 edit(b, 'telegram_bundle_id == "org.ghostgram.app"', 'telegram_bundle_id == "app.desert4117.clementine4062"')
 edit(b, '<key>CFBundleDisplayName</key>\n    <string>Ghostgram</string> <!-- GHOST: app name -->', '<key>CFBundleDisplayName</key>\n    <string>Ghostgram Personal</string>', 2)

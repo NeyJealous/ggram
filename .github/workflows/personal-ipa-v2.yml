@@ -67,6 +67,24 @@ jobs:
             ${{ runner.temp }}/sealed/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
+      - name: Preserve encrypted verification input only on failure
+        if: failure()
+        id: recovery
+        run: |
+          set -euo pipefail
+          ipa=/Users/Shared/telegram-ios/build-output/ipa/Ghostgram.ipa
+          if [[ -s "$ipa" && -x "$RUNNER_TEMP/age/age" ]]; then
+            "$RUNNER_TEMP/age/age" -R "$GITHUB_WORKSPACE/ci/artifact-recipient.txt" -o "$RUNNER_TEMP/sealed/unverified.age" "$ipa"
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Store encrypted verification input separately
+        if: failure() && steps.recovery.outputs.ready == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Verification-input-${{ github.run_number }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sealed/unverified.age
+          if-no-files-found: error
+          retention-days: 2
       - name: Encrypt filtered diagnostics
         id: diagnostics
         if: always() && !cancelled()

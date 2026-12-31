@@ -98,6 +98,7 @@ case "$1" in
   release)
     trap 'security delete-keychain "$chain" >/dev/null 2>&1 || true; rm -f "$sign/"*.p12 "$sign/leaf.pem" "$RUNNER_TEMP/raw.log" "$src/build-system/ghostgram-configuration.json" "$src/build-system/ghostgram-codesigning/profiles/Telegram.mobileprovision"' EXIT
     prepare_keys
+    python3 "$ci/verify.py" "$out" "$pin" --probe
     export GG_BUILD_LOG="$RUNNER_TEMP/raw.log"
     build-system/GGBuildRelease.sh "$GITHUB_RUN_NUMBER" 2>&1 | python3 -u "$ci/filter.py" | tee "$out/build.log"
     python3 "$ci/verify.py" "$out" "$pin" 2>&1 | tee "$out/verification.log"

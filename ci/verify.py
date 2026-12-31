@@ -12,8 +12,29 @@ out = Path(sys.argv[1])
 pin = sys.argv[2]
 ipa = Path('build-output/ipa/Ghostgram.ipa')
 number = os.environ['GITHUB_RUN_NUMBER']
-def read(*cmd):
-    return subprocess.check_output(cmd, stderr=subprocess.DEVNULL)
+def read(*cmd, cwd=None):
+    return subprocess.check_output(cmd, cwd=cwd)
+
+def verify_signature(target, binary):
+    require(read('lipo','-archs',binary).strip() == b'arm64', 'ARM64')
+    subprocess.run(['codesign','--verify','--strict','--deep',target], check=True)
+    with tempfile.TemporaryDirectory() as certdir:
+        read('codesign','-d','--extract-certificates',target.resolve(),cwd=certdir)
+        require(hashlib.sha256((Path(certdir)/'codesign0').read_bytes()).hexdigest() == LEAF, 'signing certificate')
+    details = subprocess.check_output(['codesign','-dv','--verbose=4',target],stderr=subprocess.STDOUT)
+    require(('TeamIdentifier=' + TEAM).encode() in details.splitlines(), 'signature TeamIdentifier')
+    print(target.name, 'arm64, signature verified, binary bytes', binary.stat().st_size)
+
+if '--probe' in sys.argv:
+    # Check actual macOS codesign and extraction on a throwaway copy of the bundled library.
+    with tempfile.TemporaryDirectory() as td:
+        archive = Path('Ghostgram/Features/Vless/Core/build/ios_arm64/GGXrayCore.framework.zip')
+        subprocess.run(['ditto','-x','-k',archive,td],check=True)
+        core = Path(td)/'GGXrayCore.framework'
+        identity = (Path(os.environ['RUNNER_TEMP'])/'personal-sign/identity').read_text().strip()
+        subprocess.run(['codesign','--force','--sign',identity,'--timestamp=none',core], check=True)
+        verify_signature(core,core/'GGXrayCore')
+    sys.exit(0)
 
 with tempfile.TemporaryDirectory() as td:
     subprocess.run(['ditto','-x','-k',ipa,td], check=True)
@@ -26,18 +47,14 @@ with tempfile.TemporaryDirectory() as td:
     require(hashlib.sha256((app/'embedded.mobileprovision').read_bytes()).hexdigest() == PROFILE, 'embedded profile')
     require({'remote-notification', 'voip'} <= set(info['UIBackgroundModes']), 'background modes')
     ent = plistlib.loads(read('codesign','-d','--entitlements',':-',app))
-    require(ent['application-identifier'] == APP and ent['com.apple.developer.team-identifier'] == TEAM, 'signed identity')
-    require(ent['keychain-access-groups'] == [APP] and not ent.get('com.apple.security.application-groups'), 'Lite storage')
-    require(ent['aps-environment'] == info['GGEnvironment'] == 'production', 'APNs')
+    print('Signed entitlement names:', sorted(ent))
+    require(ent.get('application-identifier') == APP and ent.get('com.apple.developer.team-identifier') == TEAM, 'signed identity')
+    require(ent.get('keychain-access-groups') == [APP] and not ent.get('com.apple.security.application-groups'), 'Lite storage')
+    require(ent.get('aps-environment') == info['GGEnvironment'] == 'production', 'APNs')
     require(all(ent.get(k) is True for k in CAPS) and not ent.get('get-task-allow'), 'signed capabilities')
     core = app/'Frameworks/GGXrayCore.framework'
     for target, binary in [(core,core/'GGXrayCore'), (app,app/info['CFBundleExecutable'])]:
-        require(read('lipo','-archs',binary).strip() == b'arm64', 'ARM64')
-        prefix = str(Path(td)/target.name)
-        read('codesign','-d','--extract-certificates',prefix,target)
-        require(hashlib.sha256(Path(prefix+'0').read_bytes()).hexdigest() == LEAF, 'signing certificate')
-        subprocess.run(['codesign','--verify','--strict','--deep',target], check=True)
-        print(target.name, 'arm64, signature verified, binary bytes', binary.stat().st_size)
+        verify_signature(target,binary)
     with zipfile.ZipFile(ipa) as z:
         print('Xray compressed bytes', sum(i.compress_size for i in z.infolist() if '/GGXrayCore.framework/' in i.filename))
     print('Verified', BUNDLE, TEAM, 'production, communication, time sensitive, private Keychain, no groups, no extensions')

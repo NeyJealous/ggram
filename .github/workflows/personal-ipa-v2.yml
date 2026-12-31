@@ -11,13 +11,22 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/push-beta' && github.event.repository.private
+    if: github.repository == 'NeyJealous/ggram' && github.ref == 'refs/heads/push-beta' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     runs-on: xcode-27
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Verify artifact encryption before handling signing material
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-darwin-arm64.tar.gz -o age.tar.gz
+          echo '4df1e454ac5385da12332df159e74c1c834cd59aac80dc084d0dcac3a9ce4876  age.tar.gz' | shasum -a 256 -c -
+          tar xzf age.tar.gz age/age
+          echo probe | age/age -R "$GITHUB_WORKSPACE/ci/artifact-recipient.txt" -o probe.age
+          mkdir sealed
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.26.x'
@@ -27,28 +36,58 @@ jobs:
       - name: Sign, compile release_arm64 and verify
         shell: bash
         env:
-          P12_BASE64: ${{ secrets.P12_BASE64 }}
-          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          P12_BASE64: ${{ secrets.GG_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.GG_P12_PASSWORD }}
           MAIN_PROFILE_BASE64: ${{ secrets.MAIN_PROFILE_BASE64 }}
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
-        run: bash ci/build-personal.sh release
-      - name: Upload verified personal IPA
+        run: |
+          set -euo pipefail
+          umask 077
+          if ! bash ci/build-personal.sh release >"$RUNNER_TEMP/personal-output/release.log" 2>&1; then
+            echo "::error::Release failed. Details are in the encrypted diagnostics."
+            exit 1
+          fi
+      - name: Encrypt verified IPA for the owner
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/personal-output"
+          shasum -a 256 -c SHA256SUMS.txt
+          ipa="Ghostgram-Lite-$GITHUB_RUN_NUMBER.ipa"
+          "$RUNNER_TEMP/age/age" -R "$GITHUB_WORKSPACE/ci/artifact-recipient.txt" -o "$RUNNER_TEMP/sealed/$ipa.age" "$ipa"
+          cp SHA256SUMS.txt "$RUNNER_TEMP/sealed/"
+          cat SHA256SUMS.txt
+          stat -f '%z bytes' "$ipa"
+      - name: Upload encrypted personal IPA
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Ghostgram-Personal-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
-            ${{ runner.temp }}/personal-output/Ghostgram-Lite-*.ipa
-            ${{ runner.temp }}/personal-output/SHA256SUMS.txt
+            ${{ runner.temp }}/sealed/Ghostgram-Lite-*.ipa.age
+            ${{ runner.temp }}/sealed/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
-      - name: Save filtered build diagnostics
-        if: always()
+      - name: Encrypt filtered diagnostics
+        id: diagnostics
+        if: always() && !cancelled()
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          if [[ -d personal-output && -x age/age ]]; then
+            cd personal-output
+            shopt -s nullglob
+            logs=(*.log)
+            if [[ -f submodules.txt ]]; then logs+=(submodules.txt); fi
+            if (( ${#logs[@]} )); then
+              tar czf - "${logs[@]}" | "$RUNNER_TEMP/age/age" -R "$GITHUB_WORKSPACE/ci/artifact-recipient.txt" -o "$RUNNER_TEMP/sealed/diagnostics.tar.gz.age"
+              echo "ready=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+      - name: Upload encrypted diagnostics
+        if: always() && steps.diagnostics.outputs.ready == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Ghostgram-Diagnostics-${{ github.run_number }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/personal-output/*.log
-            ${{ runner.temp }}/personal-output/submodules.txt
-          if-no-files-found: warn
+          path: ${{ runner.temp }}/sealed/diagnostics.tar.gz.age
+          if-no-files-found: error
           retention-days: 7

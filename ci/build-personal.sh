@@ -49,9 +49,11 @@ preflight() {
   test -s build-system/GGXcode.bazelrc
   python3 "$ci/adapt.py" .
   git diff --check --ignore-submodules
-  xcrun swiftc -frontend -parse "$ci"/GGPush*.swift submodules/TelegramUI/Sources/{AppDelegate,SharedAccountContext}.swift submodules/TelegramCore/Sources/TelegramEngine/AccountData/RegisterNotificationToken.swift
+  xcrun swiftc -frontend -parse "$ci"/GGPush*.swift submodules/TelegramUI/Sources/{AppDelegate,SharedAccountContext,SharedNotificationManager}.swift submodules/TelegramCore/Sources/TelegramEngine/AccountData/RegisterNotificationToken.swift
   xcrun swiftc -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios15.0 -warnings-as-errors -emit-module -module-name GGCore "$ci/GGPushAudit.swift" -emit-module-path "$RUNNER_TEMP/GGCore.swiftmodule"
   xcrun swiftc -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios15.0 -warnings-as-errors -typecheck -I "$RUNNER_TEMP" "$ci/GGPushScreen.swift"
+  xcrun swiftc -warnings-as-errors "$ci/GGPushAudit.swift" "$ci/AuditTests.swift" -o "$RUNNER_TEMP/test-audit"
+  "$RUNNER_TEMP/test-audit"
   (cd Ghostgram/Features/Vless/Core/go && go mod download && go mod verify)
   Ghostgram/Features/Vless/Core/build-core.sh
   test -s Ghostgram/Features/Vless/Core/build/ios_arm64/GGXrayCore.framework.zip
@@ -63,17 +65,22 @@ prepare_keys() {
   mkdir -p "$sign" build-system/ghostgram-codesigning/{profiles,certs}
   python3 "$ci/profile.py" "$sign"
   unset MAIN_PROFILE_BASE64 P12_BASE64 TG_API_ID TG_API_HASH
-  local pass code
-  pass=$(openssl rand -hex 24)
-  code=$(openssl rand -hex 24)
+  local pass code ssl
+  ssl=/opt/homebrew/opt/openssl@3/bin/openssl
+  test -x "$ssl"
+  pass=$("$ssl" rand -hex 24)
+  code=$("$ssl" rand -hex 24)
   security create-keychain -p "$code" "$chain"
   security set-keychain-settings -lut 21600 "$chain"
   security unlock-keychain -p "$code" "$chain"
-  openssl pkcs12 -in "$sign/input.p12" -passin env:P12_PASSWORD -nodes -clcerts |
-    openssl pkcs12 -export -legacy -out "$sign/temp.p12" -passout pass:"$pass"
+  # Read the leaf separately. Only the encrypted private key crosses the pipe.
+  "$ssl" pkcs12 -in "$sign/input.p12" -passin env:P12_PASSWORD -clcerts -nokeys -out "$sign/leaf.pem"
+  "$ssl" x509 -in "$sign/leaf.pem" -checkend 0 -noout
+  GG_WRAP="$pass" "$ssl" pkcs12 -in "$sign/input.p12" -passin env:P12_PASSWORD -nocerts -passout env:GG_WRAP |
+    GG_WRAP="$pass" "$ssl" pkcs12 -export -legacy -inkey /dev/stdin -passin env:GG_WRAP -in "$sign/leaf.pem" -out "$sign/temp.p12" -passout env:GG_WRAP
   unset P12_PASSWORD
   security import "$sign/temp.p12" -k "$chain" -P "$pass" -T /usr/bin/codesign -T /usr/bin/security >/dev/null
-  rm -f "$sign/input.p12" "$sign/temp.p12"
+  rm -f "$sign/input.p12" "$sign/temp.p12" "$sign/leaf.pem"
   if [[ -f build-system/AppleWWDRCAG3.cer ]]; then
     security import build-system/AppleWWDRCAG3.cer -k "$chain" >/dev/null
   fi
@@ -89,7 +96,7 @@ case "$1" in
     preflight 2>&1 | python3 -u "$ci/filter.py" | tee "$out/preflight.log"
     ;;
   release)
-    trap 'security delete-keychain "$chain" >/dev/null 2>&1 || true; rm -f "$sign/"*.p12 "$RUNNER_TEMP/raw.log" "$src/build-system/ghostgram-configuration.json" "$src/build-system/ghostgram-codesigning/profiles/Telegram.mobileprovision"' EXIT
+    trap 'security delete-keychain "$chain" >/dev/null 2>&1 || true; rm -f "$sign/"*.p12 "$sign/leaf.pem" "$RUNNER_TEMP/raw.log" "$src/build-system/ghostgram-configuration.json" "$src/build-system/ghostgram-codesigning/profiles/Telegram.mobileprovision"' EXIT
     prepare_keys
     export GG_BUILD_LOG="$RUNNER_TEMP/raw.log"
     build-system/GGBuildRelease.sh "$GITHUB_RUN_NUMBER" 2>&1 | python3 -u "$ci/filter.py" | tee "$out/build.log"

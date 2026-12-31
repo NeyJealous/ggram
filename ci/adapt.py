@@ -1,7 +1,6 @@
 """Apply a checked Lite overlay only to the pinned Ghostgram source."""
 import json
 from pathlib import Path
-import re
 import sys
 
 PIN = "3d21282cdfde03d8f0abf18cb98a35954b87b256"
@@ -58,9 +57,9 @@ edit(a, r'''        let baseAppBundleId = Bundle.main.bundleIdentifier!
 edit(a, 'let maybeAppGroupUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)',
      'let maybeAppGroupUrl = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first // GHOST: #14')
 edit(a, '        ggApplicationDidLaunch(appGroupPath: appGroupUrl.path)', '''        ggApplicationDidLaunch(appGroupPath: appGroupUrl.path)
-        NotificationCenter.default.addObserver(self, selector: #selector(ggRetryPush), name: GGPushAudit.retry, object: nil)''')
+        NotificationCenter.default.addObserver(self, selector: #selector(ggRetryPush(_:)), name: GGPushAudit.retry, object: nil)''')
 edit(a, '    func requestNotificationTokenInvalidation() {', '''    // GHOST: subscribe again even when APNs returns the same token (distinctUntilChanged).
-    @objc private func ggRetryPush() {
+    @objc private func ggRetryPush(_ notification: Notification) {
         guard let context = self.contextValue?.context else {
             GGPushAudit.record(.registration, "Нет активного аккаунта", failed: true)
             return
@@ -97,6 +96,28 @@ for needle, injection in [
 ]:
     line, = [line for line in files[root/a].splitlines() if 'func userNotificationCenter' in line and needle in line]
     edit(a, line, line + "\n        " + injection)
+
+# Observe the count after the app processes its queue, without serializing decrypted messages.
+manager = "submodules/TelegramUI/Sources/SharedNotificationManager.swift"
+edit(manager, 'import Foundation\n', 'import Foundation\nimport GGCore\n')
+edit(manager, '        self.notifications.removeAll()', r"""        if !self.notifications.isEmpty {
+            GGPushAudit.record(.processing, "Обработано приложением \(decryptedNotifications.count) из \(self.notifications.count)")
+        }
+        self.notifications.removeAll()""")
+edit(manager, r"""            var redactedPayload = payload
+            if var aps = redactedPayload["aps"] as? [AnyHashable: Any] {
+                if Logger.shared.redactSensitiveData {
+                    if aps["alert"] != nil {
+                        aps["alert"] = "[[redacted]]"
+                    }
+                    if aps["body"] != nil {
+                        aps["body"] = "[[redacted]]"
+                    }
+                }
+                redactedPayload["aps"] = aps
+            }
+            Logger.shared.log("Apns \(self.episodeId)", "\(redactedPayload)")""",
+     r'            Logger.shared.log("Apns \(self.episodeId)", "Notification processed")')
 
 h = 'Ghostgram/GGHooks/TelegramUI/GGTelegramUIHooks.swift'
 for name, label in [('DidLaunch(appGroupPath: String)', 'Запуск'), ('DidBecomeActive()', 'Активно'),

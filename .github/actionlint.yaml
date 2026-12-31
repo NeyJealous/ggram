@@ -1,0 +1,5 @@
+# The hosted image is documented in actions/runner-images. actionlint 1.7.12
+# still lacks this label in its built-in list. This only extends the linter.
+self-hosted-runner:
+  labels:
+    - xcode-27

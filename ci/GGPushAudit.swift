@@ -11,6 +11,7 @@ public enum GGPushAudit {
         case voip = "PushKit"
         case calls = "account.registerDevice · VoIP"
         case push = "Последний замеченный push"
+        case processing = "Обработка входящих"
         case failure = "Последняя ошибка"
         case lifecycle = "Приложение"
         case accounts = "Аккаунты"

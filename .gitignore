@@ -14,3 +14,10 @@
 build/
 bazel-*/
 .DS_Store
+
+# Owner-side decryption files belong outside this repository.
+*.age
+*.identity
+*.zip
+private-backup/
+rollback14/

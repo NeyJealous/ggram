@@ -1,6 +1,6 @@
 # Установка Ghostgram Personal Lite и проверка уведомлений
 
-Используйте только **успешный** запуск из [Actions для push-beta](https://github.com/NeyJealous/ggram/actions/workflows/personal-ipa-v2.yml?query=branch%3Apush-beta). Номер нового запуска сам по себе не означает, что IPA готов. Последний проверенный резервный файл относится к №14 и не содержит нового экрана диагностики.
+**Готова [сборка №18](https://github.com/NeyJealous/ggram/actions/runs/52979553577) для iOS 15.0 и новее.** На компьютере владельца файл `Ghostgram-18/Ghostgram-Lite-18.ipa` уже расшифрован и проверен. Если берёте его, пропустите скачивание и расшифровку в шаге 2. [Контрольная сумма и результаты проверки](GHOSTGRAM-PERSONAL-BUILD-REPORT.md#готовый-ipa).
 
 ## Обновление поверх №14
 

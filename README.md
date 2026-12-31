@@ -4,6 +4,7 @@
 
 - [Отчёт, ограничения, проверки и откат](GHOSTGRAM-PERSONAL-BUILD-REPORT.md)
 - [Установка и проверка уведомлений на iPhone](IPHONE_SETUP.md)
+- [Варианты подписи расширений](GHOSTGRAM-EXTENSION-SIGNING.md) и [заявка продавцу](GHOSTGRAM-SELLER-REQUEST.md)
 - [Запуски Actions](https://github.com/NeyJealous/ggram/actions/workflows/personal-ipa-v2.yml?query=branch%3Apush-beta)
 
 ## Запуск

@@ -52,10 +52,14 @@ with tempfile.TemporaryDirectory() as td:
     require(ent.get('keychain-access-groups') == [APP] and not ent.get('com.apple.security.application-groups'), 'Lite storage')
     require(ent.get('aps-environment') == info['GGEnvironment'] == 'production', 'APNs')
     require(all(ent.get(k) is True for k in CAPS) and not ent.get('get-task-allow'), 'signed capabilities')
-    core = app/'Frameworks/GGXrayCore.framework'
-    for target, binary in [(core,core/'GGXrayCore'), (app,app/info['CFBundleExecutable'])]:
-        verify_signature(target,binary)
+    require(info['GGTeam'] == TEAM and info.get('NSFaceIDUsageDescription'), 'Team and biometric purpose')
+    frameworks = sorted((app/'Frameworks').glob('*.framework'))
+    require(any(f.name == 'GGXrayCore.framework' for f in frameworks), 'Xray')
+    for target in [app] + frameworks:
+        binary = target/plistlib.loads((target/'Info.plist').read_bytes())['CFBundleExecutable']
+        verify_signature(target, binary)
     with zipfile.ZipFile(ipa) as z:
+        require(z.testzip() is None and len(z.namelist()) == len(set(z.namelist())), 'IPA CRC and unique entries')
         print('Xray compressed bytes', sum(i.compress_size for i in z.infolist() if '/GGXrayCore.framework/' in i.filename))
     print('Verified', BUNDLE, TEAM, 'production, communication, time sensitive, private Keychain, no groups, no extensions')
 dest = out / f'Ghostgram-Lite-{number}.ipa'

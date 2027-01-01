@@ -1,6 +1,15 @@
 name: Build personal Ghostgram IPA v2
 on:
   workflow_dispatch:
+    inputs:
+      telegram_api:
+        description: Telegram API configuration
+        type: choice
+        options:
+          - test
+          - personal
+        default: test
+        required: true
 
 permissions:
   contents: read
@@ -39,8 +48,10 @@ jobs:
           P12_BASE64: ${{ secrets.GG_P12_BASE64 }}
           P12_PASSWORD: ${{ secrets.GG_P12_PASSWORD }}
           MAIN_PROFILE_BASE64: ${{ secrets.MAIN_PROFILE_BASE64 }}
-          TG_API_ID: ${{ secrets.TG_API_ID }}
-          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          GG_API_MODE: ${{ inputs.telegram_api }}
+          TG_API_ID: ${{ inputs.telegram_api == 'personal' && secrets.TG_API_ID || '' }}
+          TG_API_HASH: ${{ inputs.telegram_api == 'personal' && secrets.TG_API_HASH || '' }}
+          GG_TEST_API_HASH: ${{ inputs.telegram_api == 'test' && secrets.GG_TEST_API_HASH || '' }}
         run: |
           set -euo pipefail
           umask 077

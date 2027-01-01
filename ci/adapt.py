@@ -39,7 +39,7 @@ edit(b, 'telegram_bundle_id == "org.ghostgram.app"', 'telegram_bundle_id == "app
 edit(b, '<key>CFBundleDisplayName</key>\n    <string>Ghostgram</string> <!-- GHOST: app name -->', '<key>CFBundleDisplayName</key>\n    <string>Ghostgram Personal</string>', 2)
 edit(b, '<key>UIBackgroundModes</key>',
      f"""<key>GGUpstream</key><string>{PIN}</string>
-    <key>GGEnvironment</key><string>production</string>
+    <key>GGTeam</key><string>6W5YZYQ73R</string>\n    <key>GGEnvironment</key><string>production</string>
     <key>GGGroups</key><string>отключены · Documents (Lite)</string>\n    <key>UIBackgroundModes</key>""")
 
 # Keep the existing Documents root, app-specific keychain and private biometric service.
@@ -60,31 +60,57 @@ edit(a, 'let maybeAppGroupUrl = FileManager.default.containerURL(forSecurityAppl
      'let maybeAppGroupUrl = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first // GHOST: #14')
 edit(a, '        ggApplicationDidLaunch(appGroupPath: appGroupUrl.path)', '''        ggApplicationDidLaunch(appGroupPath: appGroupUrl.path)
         NotificationCenter.default.addObserver(self, selector: #selector(ggRetryPush(_:)), name: GGPushAudit.retry, object: nil)''')
-edit(a, '    func requestNotificationTokenInvalidation() {', '''    // GHOST: subscribe again even when APNs returns the same token (distinctUntilChanged).
-    @objc private func ggRetryPush(_ notification: Notification) {
-        guard let context = self.contextValue?.context else {
-            GGPushAudit.record(.registration, "Нет активного аккаунта", failed: true)
-            return
-        }
-        GGPushAudit.record(.registration, "Повтор вручную")
-        context.sharedContext.updateNotificationTokensRegistration()
-        self.registerForNotifications(context: context, authorize: true)
-        UIApplication.shared.registerForRemoteNotifications()
-    }
+def block(name, start, end, new):
+    s = files[root/name]
+    left = s.index(start)
+    right = s.index(end, left)
+    edit(name, s[left:right], new.rstrip() + "\n\n")
 
-    func requestNotificationTokenInvalidation() {
-        GGPushAudit.record(.registration, "Telegram отклонил токен")''')
-edit(a, 'UIApplication.shared.registerForRemoteNotifications()', 'GGPushAudit.record(.registration, "registerForRemoteNotifications"); UIApplication.shared.registerForRemoteNotifications()', 4)
+# All call sites share one in-flight request. PushKit retains its iOS callbacks
+# even in APNs-only mode so that its server registration can be withdrawn.
+block(a, '    func requestNotificationTokenInvalidation() {', '    private func registerForNotifications(context:', '''    @objc private func ggRetryPush(_ notification: Notification) {
+        let reset = (notification.object as? Bool) == true
+        GGPushDriver.shared.begin(force: true, reset: reset)
+    }''')
+edit(a, 'UIApplication.shared.registerForRemoteNotifications()', 'GGPushDriver.shared.begin()', 2)
+edit(a, '        self.buildConfig = buildConfig', '''        self.buildConfig = buildConfig
+        GGPushDriver.shared.apiId = buildConfig.apiId
+        GGPushDriver.shared.requestSystem = { [weak self] reset in
+            if reset {
+                self?.regularDeviceToken.set(.single(nil))
+                UIApplication.shared.unregisterForRemoteNotifications()
+            } else {
+                UIApplication.shared.registerForRemoteNotifications()
+            }
+        }
+        GGPushAudit.record(.mode, GGPushDriver.shared.modeDescription)''')
+edit(a, '        pushRegistry.delegate = self', '        // Delegate is installed before desiredPushTypes.')
+edit(a, '        let pushRegistry = PKPushRegistry(queue: .main)', '''        let pushRegistry = PKPushRegistry(queue: .main)
+        pushRegistry.delegate = self''')
+edit(a, '        self.notificationTokenPromise.set(.single(deviceToken))',
+     '''        guard GGPushDriver.shared.acceptsAPS, !deviceToken.isEmpty else { return }
+        self.notificationTokenPromise.set(.single(deviceToken))
+        GGPushDriver.shared.received(deviceToken, voip: false)''')
+edit(a, '                self.voipTokenPromise.set(.single(credentials.token))',
+     '''                self.voipTokenPromise.set(.single(credentials.token))
+                GGPushDriver.shared.received(credentials.token, voip: true)''')
+edit(a, 'didInvalidatePushTokenFor type: PKPushType) {', '''didInvalidatePushTokenFor type: PKPushType) {
+        if type == .voIP {
+            self.voipDeviceToken.set(.single(nil))
+            GGPushDriver.shared.invalidateCalls()
+        }''')
+edit(a, '        if userInfo["p"] == nil {', '''        if userInfo["p"] == nil {
+            GGPushAudit.record(.decoding, "Нет поля p · обработка без расшифровки")''')
 edit(a, 'notificationCenter.requestAuthorization(options: authorizationOptions, completionHandler: { result, _ in',
      '''GGPushAudit.record(.permission, "requestAuthorization")
                     notificationCenter.requestAuthorization(options: authorizationOptions, completionHandler: { result, issue in
                         GGPushAudit.record(.permission, result ? "Разрешено" : "Нет разрешения", failed: issue != nil)''')
 # Never pass a payload, a raw error description, or a token to the log.
 for needle, replacement, n in [
-    ('didRegisterForRemoteNotificationsWithDeviceToken (deviceToken:', r'GGPushAudit.record(.token, "Получен, \(deviceToken.count) байт")', 1),
-    ('didFailToRegisterForRemoteNotificationsWithError (error:', r'GGPushAudit.record(.token, "Ошибка APNs \((error as NSError).code)", failed: true)', 1),
+    ('didRegisterForRemoteNotificationsWithDeviceToken (deviceToken:', '// Recorded without token data by GGPushDriver.', 1),
+    ('didFailToRegisterForRemoteNotificationsWithError (error:', 'GGPushDriver.shared.failed((error as NSError).code)', 1),
     ('remoteNotification: \\(redactedPayload)', 'GGPushAudit.record(.push, "didReceiveRemoteNotification")', 1),
-    ('pushRegistry credentials:', r'GGPushAudit.record(.voip, "Токен \(credentials.token.count) байт")', 1),
+    ('pushRegistry credentials:', '// Recorded by GGPushDriver.', 1),
     ('pushRegistry didReceiveIncomingPushWith \\(', 'GGPushAudit.record(.voip, "Входящий VoIP push")', 2),
     ('pushRegistry payload: \\(', '// GHOST: omit payload', 2)
 ]:
@@ -99,10 +125,20 @@ for needle, injection in [
     line, = [line for line in files[root/a].splitlines() if 'func userNotificationCenter' in line and needle in line]
     edit(a, line, line + "\n        " + injection)
 
-# Observe the count after the app processes its queue, without serializing decrypted messages.
+# Observe both decryption attempts and successfully decoded JSON.
 manager = "submodules/TelegramUI/Sources/SharedNotificationManager.swift"
 edit(manager, 'import Foundation\n', 'import Foundation\nimport GGCore\n')
+edit(manager, '        for notification in self.notifications {', '''        var ggEncrypted = 0
+        var ggDecrypted = 0
+        var ggParsed = 0
+        for notification in self.notifications {''')
+edit(manager, 'if var encryptedPayload = notification.dict["p"] as? String {', 'if var encryptedPayload = notification.dict["p"] as? String {\n                    ggEncrypted += 1')
+edit(manager, 'if let decryptedData = decryptedNotificationPayload(key: key, data: data) {', 'if let decryptedData = decryptedNotificationPayload(key: key, data: data) {\n                                ggDecrypted += 1')
+edit(manager, 'decryptedNotifications.append((account, isCurrent, decryptedDict))', 'ggParsed += 1\n                                    decryptedNotifications.append((account, isCurrent, decryptedDict))')
 edit(manager, '        self.notifications.removeAll()', r"""        if !self.notifications.isEmpty {
+            if ggEncrypted > 0 {
+                GGPushAudit.record(.decoding, "Получено \(ggEncrypted) · расшифровано \(ggDecrypted) · JSON \(ggParsed)", failed: ggParsed != ggEncrypted)
+            }
             GGPushAudit.record(.processing, "Обработано приложением \(decryptedNotifications.count) из \(self.notifications.count)")
         }
         self.notifications.removeAll()""")
@@ -129,27 +165,17 @@ for name, label in [('DidLaunch(appGroupPath: String)', 'Запуск'), ('DidBe
 
 s = 'submodules/TelegramUI/Sources/SharedAccountContext.swift'
 edit(s, 'import Foundation\n', 'import Foundation\nimport GGCore\n')
-anchor = 'let (primary, activeAccounts, _) = activeAccountsAndInfo'
-edit(s, anchor, anchor + r'''
-            GGPushAudit.record(.accounts, "Активных \(activeAccounts.count), все \(settings.allAccounts), sandbox \(sandbox)")''')
+block(s, '        let updatedApsToken = self.apsNotificationToken', '    public func beginNewAuth(',
+      '        ' + (here / 'RegistrationAccounts.swift').read_text(encoding="utf-8").lstrip())
+edit(s, '    private var invalidatedApsToken: Data?', '    // GGPushDriver serializes registration per account and channel.')
 
 r = 'submodules/TelegramCore/Sources/TelegramEngine/AccountData/RegisterNotificationToken.swift'
-edit(r, 'import Foundation\n', 'import Foundation\nimport GGCore\n')
-edit(r, '        return account.network.request(Api.functions.account.registerDevice(',
-     r'''        // GHOST: observe the raw response before Telegram's token invalidation policy.
-        let field: GGPushAudit.Field = mappedType == 1 ? .telegram : .calls
-        GGPushAudit.record(field, "Запрос type \(mappedType), sandbox \(sandbox), secret \(!keyData.isEmpty), flags \(flags), other \(otherAccountUserIds.count)")
-        return account.network.request(Api.functions.account.registerDevice(''')
-edit(r, '        |> map { _ -> Bool in', '''        |> map { response -> Bool in
-            if case .boolTrue = response {
-                GGPushAudit.record(field, "boolTrue")
-            } else {
-                GGPushAudit.record(field, "boolFalse", failed: true)
-            }''')
-edit(r, '            if error.errorDescription == "TOKEN_WAS_INVALIDATED" {', r'''            let known = ["TOKEN_WAS_INVALIDATED", "TOKEN_INVALID", "TOKEN_TYPE_INVALID", "API_ID_INVALID", "AUTH_KEY_UNREGISTERED", "INPUT_REQUEST_TOO_LONG"]
-            let reason = known.first(where: { $0 == error.errorDescription }) ?? "RPC"
-            GGPushAudit.record(field, "\(reason) \(error.errorCode)", failed: true)
-            if error.errorDescription == "TOKEN_WAS_INVALIDATED" {''')
+files[root/r] = (root/r).read_text(encoding='utf-8').rstrip() + '\n\n' + (here/'RegistrationRPC.swift').read_text(encoding='utf-8')
+
+# Do not include raw systemCode (which contains device metadata) in MTProto logs.
+edit('submodules/MtProtoKit/Sources/MTRequestMessageService.m',
+     'MTLog(@"apiEnvironment: %@", [_apiEnvironment apiInitializationHash]);',
+     'MTLog(@"apiEnvironment updated");')
 
 m = 'Ghostgram/GGSettingsUI/Sources/Screens/GGMenuScreen.swift'
 edit(m, '        case let .link(id):', '''        case let .link(id):
@@ -159,7 +185,7 @@ edit(m, '        case let .link(id):', '''        case let .link(id):
             }''')
 edit(m, '    var categoryEntries: [GGMenuEntry] = []', '''    result.entries.append(GGMenuEntry(id: .link("personal.push"), key: GGMenuSortKey(section: 2, rank: 1, order: 0, tie: ""), section: 2, payload: .navigation(title: "Диагностика уведомлений", subtitle: "APNs · Telegram · VoIP", label: nil, icon: .bundle("Chat/Context Menu/Info"), enabled: true, destructive: false), menuContext: menuContext))
     var categoryEntries: [GGMenuEntry] = []''')
-for module, name in [('GGCore', 'GGPushAudit.swift'), ('GGSettingsUI', 'GGPushScreen.swift')]:
+for module, name in [('GGCore', 'GGPushAudit.swift'), ('GGCore', 'GGPushDriver.swift'), ('GGSettingsUI', 'GGPushScreen.swift')]:
     target = root / 'Ghostgram' / module / 'Sources' / name
     if target.exists() or not target.parent.is_dir():
         raise SystemExit("Unexpected overlay destination")

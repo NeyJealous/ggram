@@ -33,9 +33,14 @@ def validate(raw, profile):
     return hashlib.sha1(authorized[0]).hexdigest().upper()
 
 def configure():
-    api = os.getenv('TG_API_ID') or '8'
-    key = os.getenv('TG_API_HASH') or '7245de8e747a0d6fbe11f7cc14fcc0bb'
-    require(bool(os.getenv('TG_API_ID')) == bool(os.getenv('TG_API_HASH')), 'supply both Telegram secrets')
+    mode = os.environ.get('GG_API_MODE')
+    require(mode in ('test', 'personal'), 'choose a Telegram API profile')
+    if mode == 'test':
+        api, key = '8', os.environ.get('GG_TEST_API_HASH', '').strip()
+    else:
+        api = os.environ.get('TG_API_ID', '').strip()
+        key = os.environ.get('TG_API_HASH', '').strip()
+        require(api != '8' and api and key, 'supply both personal Telegram secrets')
     require(re.fullmatch('[1-9][0-9]{0,9}', api) and int(api) < 2**31 and re.fullmatch('[a-fA-F0-9]{32}', key), 'Telegram API format')
     cfg = json.loads(Path('build-system/ghostgram-configuration.example.json').read_text())
     cfg.update(bundle_id=BUNDLE, team_id=TEAM, api_id=api, api_hash=key, app_specific_url_scheme='tgghost')

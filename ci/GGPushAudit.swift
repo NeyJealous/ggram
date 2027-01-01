@@ -15,8 +15,13 @@ public enum GGPushAudit {
         case failure = "Последняя ошибка"
         case lifecycle = "Приложение"
         case accounts = "Аккаунты"
+        case mode = "Выбор режима"
+        case history = "Дополнительно"
+        case success = "Успех APNs"
+        case callSuccess = "Успех VoIP"
+        case decoding = "Расшифровка"
     }
-    private static let key = "personal.push.v1"
+    private static let key = "personal.push.v2"
     private static let lock = NSLock()
     public static let retry = Notification.Name("personal.push.retry")
     public static let changed = Notification.Name("personal.push.changed")
@@ -32,7 +37,9 @@ public enum GGPushAudit {
             }
             state["lastDate"] = date
         }
-        let stamp = ISO8601DateFormatter().string(from: date)
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let stamp = formatter.string(from: date)
         state[field.rawValue] = "\(text) · \(stamp)"
         let line = "\(stamp)  \(field.rawValue) — \(text)"
         if failed { state[Field.failure.rawValue] = line }
@@ -55,6 +62,11 @@ public enum GGPushAudit {
         return (Field.allCases.map { field in
             field.rawValue + "\n" + (state[field.rawValue] as? String ?? "нет данных")
         }, (state["events"] as? [String] ?? []).reversed().map { $0 })
+    }
+
+    public static func export() -> String {
+        let report = snapshot()
+        return (report.fields + ["События · UTC"] + report.events).joined(separator: "\n")
     }
 
     public static func clear() {

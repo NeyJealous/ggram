@@ -48,11 +48,12 @@ preflight() {
   git -C submodules/TgVoipWebrtc/tgcalls apply --reverse --check "$src/build-system/GGPatches/tgcalls-call-camera-masks.patch"
   test -s build-system/GGXcode.bazelrc
   python3 "$ci/adapt.py" .
+  python3 "$ci/precheck.py" .
   git diff --check --ignore-submodules
   xcrun swiftc -frontend -parse "$ci"/GGPush*.swift submodules/TelegramUI/Sources/{AppDelegate,SharedAccountContext,SharedNotificationManager}.swift submodules/TelegramCore/Sources/TelegramEngine/AccountData/RegisterNotificationToken.swift
-  xcrun swiftc -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios15.0 -warnings-as-errors -emit-module -module-name GGCore "$ci/GGPushAudit.swift" -emit-module-path "$RUNNER_TEMP/GGCore.swiftmodule"
+  xcrun swiftc -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios15.0 -warnings-as-errors -emit-module -module-name GGCore "$ci/GGPushAudit.swift" "$ci/GGPushDriver.swift" -emit-module-path "$RUNNER_TEMP/GGCore.swiftmodule"
   xcrun swiftc -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios15.0 -warnings-as-errors -typecheck -I "$RUNNER_TEMP" "$ci/GGPushScreen.swift"
-  xcrun swiftc -warnings-as-errors "$ci/GGPushAudit.swift" "$ci/AuditTests.swift" -o "$RUNNER_TEMP/test-audit"
+  xcrun swiftc -warnings-as-errors "$ci/GGPushAudit.swift" "$ci/GGPushDriver.swift" "$ci/AuditTests.swift" -o "$RUNNER_TEMP/test-audit"
   "$RUNNER_TEMP/test-audit"
   (cd Ghostgram/Features/Vless/Core/go && go mod download && go mod verify)
   Ghostgram/Features/Vless/Core/build-core.sh
@@ -64,7 +65,7 @@ prepare_keys() {
   cd "$src"
   mkdir -p "$sign" build-system/ghostgram-codesigning/{profiles,certs}
   python3 "$ci/profile.py" "$sign"
-  unset MAIN_PROFILE_BASE64 P12_BASE64 TG_API_ID TG_API_HASH
+  unset MAIN_PROFILE_BASE64 P12_BASE64 TG_API_ID TG_API_HASH GG_TEST_API_HASH
   local pass code ssl
   ssl=/opt/homebrew/opt/openssl@3/bin/openssl
   test -x "$ssl"

@@ -1,3 +1,9 @@
+# Ghostgram Personal Lite · 1 января 2027 года
+
+**[Готова №19](GHOSTGRAM-PERSONAL-19.md)** · 13.5 · [GitHub Actions](https://github.com/NeyJealous/ggram/actions/runs/53072707347). Подпись, совместимость профиля и прав с №18, SHA-256 и HTTPS-раздача проверены. [Порядок обновления и проверки доставки](IPHONE_SETUP.md#проверка-19). Результат на устройстве ещё не получен.
+
+---
+
 # Ghostgram Personal Lite · отчёт за 31 декабря 2026 года
 
 **[Сборка №18](https://github.com/NeyJealous/ggram/actions/runs/52979553577) успешно завершена.** Получен и проверен Ghostgram Personal 13.5 для iPhone, release_arm64, iOS 15.0 и новее. Диагностика уведомлений и Xray включены. Владелец подтвердил установку №18 и работу диагностики. Сохранность всех данных при обновлении, работа Xray и реальная доставка push требуют отдельной проверки. [Исследование регистрации APNs и план проверки отправителя](GHOSTGRAM-PUSH-INVESTIGATION.md).
